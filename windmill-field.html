@@ -1,0 +1,1797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#a6cc7c" />
+<title>风车麦田 · 治愈漫步</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    overflow: hidden; background: #dbe3c2;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  #app {
+    position: fixed; inset: 0; overflow: hidden; touch-action: none;
+    background: #dbe3c2;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    /* 全局压一点饱和度：低饱和柔和配色 */
+    filter: saturate(.82) brightness(1.02);
+  }
+
+  /* 纸纹肌理：一层极淡的颗粒 + 纤维，正片叠底压在所有画面之上 */
+  #paper {
+    position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    mix-blend-mode: multiply; opacity: .62;
+    background-repeat: repeat; background-size: 320px 320px;
+  }
+
+  #vignette {
+    position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,0) 62%, rgba(126,118,92,.10) 100%);
+  }
+
+  #title {
+    position: absolute; z-index: 4; left: 20px; top: calc(16px + env(safe-area-inset-top));
+    color: #47523a; font-weight: 700; font-size: 15px; letter-spacing: 3px; line-height: 1.25;
+    text-shadow: 0 1px 0 rgba(255,255,255,.7), 0 0 14px rgba(255,252,240,.55);
+    pointer-events: none;
+  }
+  #title small {
+    display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 5px;
+    color: #4f5b3f; margin-top: 5px;
+    text-shadow: 0 1px 0 rgba(255,255,255,.7);
+  }
+
+  #hint {
+    position: absolute; z-index: 4; left: 20px; top: calc(64px + env(safe-area-inset-top));
+    padding: 8px 14px;
+    background: rgba(252,248,238,.82);
+    border-radius: 14px;
+    box-shadow: 0 5px 16px rgba(120,110,85,.14);
+    color: #6b6350; font-size: 12px; font-weight: 600; letter-spacing: 1px; white-space: nowrap;
+    transition: opacity .8s ease; pointer-events: none;
+  }
+  #hint.hide { opacity: 0; }
+
+  #dpad {
+    position: absolute; z-index: 4; left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: 204px; height: 204px; touch-action: none;
+  }
+  .dbtn {
+    position: absolute; width: 62px; height: 62px; box-sizing: border-box;
+    border-radius: 20px;
+    background: rgba(252,248,238,.74);
+    box-shadow: 0 4px 14px rgba(120,110,85,.14), inset 0 -3px 0 rgba(160,146,116,.16);
+    display: flex; align-items: center; justify-content: center;
+    color: #8d8267; -webkit-tap-highlight-color: transparent; touch-action: none;
+    transition: background .18s ease, transform .12s ease;
+  }
+  .dbtn.on { background: rgba(244,228,196,.95); transform: translateY(2px); box-shadow: 0 1px 5px rgba(120,110,85,.12); }
+  .dbtn.up { left: 71px; top: 0; }
+  .dbtn.down { left: 71px; top: 142px; }
+  .dbtn.left { left: 0; top: 71px; }
+  .dbtn.right { left: 142px; top: 71px; }
+  .dbtn svg { display: block; pointer-events: none; }
+  .dbtn.down svg { transform: rotate(180deg); }
+  .dbtn.left svg { transform: rotate(-90deg); }
+  .dbtn.right svg { transform: rotate(90deg); }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://fastly.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+  <div id="paper"></div>
+  <div id="vignette"></div>
+  <div id="title">风车麦田<small>绘 本 漫 步</small></div>
+  <div id="hint">轻触屏幕 · 开启声音与漫步</div>
+  <div id="dpad">
+    <div class="dbtn up" data-dir="up"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 4l7.5 8H15v8H9v-8H4.5z" fill="currentColor"/></svg></div>
+    <div class="dbtn left" data-dir="left"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 4l7.5 8H15v8H9v-8H4.5z" fill="currentColor"/></svg></div>
+    <div class="dbtn right" data-dir="right"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 4l7.5 8H15v8H9v-8H4.5z" fill="currentColor"/></svg></div>
+    <div class="dbtn down" data-dir="down"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 4l7.5 8H15v8H9v-8H4.5z" fill="currentColor"/></svg></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ============================================================
+   基础工具
+============================================================ */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rand = (a, b) => a + Math.random() * (b - a);
+// 麦田斜向波浪色带：0=金黄，1=橄榄绿（田面顶点色与麦丛共用，保证对齐）
+function fieldBand(x, z) {
+  const u = x * 0.36 + z * 0.62;
+  const v = Math.sin(u) * 0.55 + Math.sin(u * 2.1 + 1.3) * 0.24
+          + Math.sin(x * 0.70 - z * 0.50) * 0.14
+          + Math.sin(x * 0.20 + z * 0.15 + 2.1) * 0.16;
+  return clamp(v * 0.5 + 0.5, 0, 1);
+}
+// 笔触着色调制（线性空间乘性）：亮金 ↔ 偏绿的麦黄（色差收敛，避免迷彩感）
+const TINT_GOLD = [1.13, 1.06, 0.93];
+const TINT_OLIVE = [0.90, 0.93, 0.82];
+function bandTint(x, z) {
+  const b = fieldBand(x, z);
+  return [
+    TINT_GOLD[0] + (TINT_OLIVE[0] - TINT_GOLD[0]) * b,
+    TINT_GOLD[1] + (TINT_OLIVE[1] - TINT_GOLD[1]) * b,
+    TINT_GOLD[2] + (TINT_OLIVE[2] - TINT_GOLD[2]) * b,
+  ];
+}
+const damp = (dt, k) => 1 - Math.exp(-dt * k);
+function angleLerp(a, b, t) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+/* ============================================================
+   渲染器：全分辨率柔边渲染（无像素化、无描边）
+============================================================ */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.BasicShadowMap;   // 硬边阴影 → 阴影就是一块纯色
+renderer.setClearColor(0xd9e1bd);
+
+const scene = new THREE.Scene();
+
+const CAM_AZ = Math.PI / 4;                 // 方位角 45°，斜俯视
+const CAM_EL = 35.264 * Math.PI / 180;      // 等距俯角
+const CAM_DIST = 60;
+const camOffset = new THREE.Vector3(
+  Math.sin(CAM_AZ) * Math.cos(CAM_EL),
+  Math.sin(CAM_EL),
+  Math.cos(CAM_AZ) * Math.cos(CAM_EL)
+).multiplyScalar(CAM_DIST);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
+
+// 画面"上"/"右"对应的世界地面方向
+const screenUp = new THREE.Vector3(-Math.sin(CAM_AZ), 0, -Math.cos(CAM_AZ));
+const screenRight = new THREE.Vector3(Math.cos(CAM_AZ), 0, -Math.sin(CAM_AZ));
+
+const VIEW_BASE = 25;   // 短边可见的世界宽度
+const CAM_LIFT = 2.0;   // 视点上移：角色略低于画面中心，给风车留出上方空间
+let portraitOffset = 0;
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  const aspect = w / h;
+  if (aspect >= 1) {
+    camera.top = VIEW_BASE / 2; camera.bottom = -VIEW_BASE / 2;
+    camera.left = -VIEW_BASE / 2 * aspect; camera.right = VIEW_BASE / 2 * aspect;
+    portraitOffset = 0;
+  } else {
+    camera.left = -VIEW_BASE / 2; camera.right = VIEW_BASE / 2;
+    camera.top = VIEW_BASE / 2 / aspect; camera.bottom = -VIEW_BASE / 2 / aspect;
+    portraitOffset = VIEW_BASE * 0.07; // 竖屏时角色略低于中心，前方展示更多
+  }
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 80));
+resize();
+
+/* ---------- 纸纹肌理：程序化生成一张极淡的颗粒 + 纤维贴图 ---------- */
+{
+  const S = 256;
+  const pc = document.createElement('canvas'); pc.width = pc.height = S;
+  const pg = pc.getContext('2d');
+  const rnd = pixelRng(9081);
+  pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, S, S);
+
+  // 细颗粒：几乎看不见的噪点，缩放后就是纸张的沙面
+  const img = pg.getImageData(0, 0, S, S);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 238 + Math.random() * 17;
+    d[i] = v; d[i + 1] = v - 1; d[i + 2] = v - 3;
+  }
+  pg.putImageData(img, 0, 0);
+
+  // 大块极淡的纸浆不匀
+  pg.globalAlpha = 0.035; pg.fillStyle = '#c9bfa6';
+  for (let i = 0; i < 14; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 20 + rnd() * 60;
+    pg.beginPath(); pg.arc(x, y, r, 0, Math.PI * 2); pg.fill();
+  }
+
+  // 纸纤维：几道极淡的弧形笔触
+  pg.globalAlpha = 0.05; pg.strokeStyle = '#b3a88e'; pg.lineCap = 'round';
+  for (let i = 0; i < 30; i++) {
+    const x = rnd() * S, y = rnd() * S, len = 18 + rnd() * 80, ang = rnd() * Math.PI;
+    pg.lineWidth = 0.6 + rnd() * 0.8;
+    pg.beginPath();
+    pg.moveTo(x, y);
+    pg.quadraticCurveTo(
+      x + Math.cos(ang) * len * 0.5, y + Math.sin(ang) * len * 0.5 + 5,
+      x + Math.cos(ang) * len, y + Math.sin(ang) * len
+    );
+    pg.stroke();
+  }
+  pg.globalAlpha = 1;
+  document.getElementById('paper').style.backgroundImage = `url(${pc.toDataURL('image/png')})`;
+}
+
+/* ============================================================
+   光照：只留「受光面 / 背光面」两块纯色，不做渐变与复杂光影
+   注：three 的漫反射带 1/π，强度要按 π 量级给，否则整体发灰
+============================================================ */
+const sun = new THREE.DirectionalLight(0xfff3e2, 0.95);
+sun.position.set(-16, 26, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -34; sun.shadow.camera.right = 34;
+sun.shadow.camera.top = 34; sun.shadow.camera.bottom = -34;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 90;
+sun.shadow.bias = -0.0022;
+sun.shadow.normalBias = 0.16;
+sun.shadow.camera.updateProjectionMatrix();
+scene.add(sun);
+scene.add(sun.target);
+// 环境光给足：暗面是干净的浅色块，不是黑；同时避免半球光带来的渐变
+const amb = new THREE.AmbientLight(0xfff8ec, 2.15);
+scene.add(amb);
+
+/* ============================================================
+   平涂材质：两档色阶 —— 受光色块 / 背光色块，没有中间调
+============================================================ */
+function makeGradientMap(steps) {
+  const data = new Uint8Array(steps.length * 4);
+  steps.forEach((v, i) => {
+    const c = Math.round(v * 255);
+    data[i * 4] = c; data[i * 4 + 1] = c; data[i * 4 + 2] = c; data[i * 4 + 3] = 255;
+  });
+  const tex = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+const gradientMap = makeGradientMap([0.84, 1.0]);
+// 麦丛：明暗差再压窄，让整片麦海合成一个色块，而不是一丛一个方块
+const wheatGradientMap = makeGradientMap([0.93, 1.0]);
+const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap, ...extra });
+
+/* ============================================================
+   风场共享 uniform（麦浪 / 田面共用）
+============================================================ */
+const shared = {
+  uTime: { value: 0 },
+  uWindDir: { value: new THREE.Vector2(1, 0) },
+  uWindStrength: { value: 0 },
+  uGustOrigin: { value: new THREE.Vector2(0, 0) },
+  uGustFront: { value: -999 },
+  // 屏幕「右」在地面的方向。相机角度恒定，故可作常量：麦子统一沿此轴左右摇曳
+  uSwayDir: { value: new THREE.Vector2(screenRight.x, screenRight.z).normalize() },
+};
+
+const WIND_DECL = /* glsl */`
+  uniform float uTime;
+  uniform vec2 uWindDir;      // 阵风方向：只决定波前从哪一侧扫过
+  uniform float uWindStrength;
+  uniform vec2 uGustOrigin;
+  uniform float uGustFront;
+  uniform vec2 uSwayDir;      // 摆动轴：相对相机的水平方向（固定）
+  void applyWind(inout vec4 wp, float h01) {
+    vec2 pp = wp.xz;
+    // 波前仍沿风向推进，形成一层层依次摇起来的麦浪
+    float along = dot(pp - uGustOrigin, uWindDir);
+    float passed = max(smoothstep(-3.0, 3.0, along - uGustFront), 0.35);
+    float amp = uWindStrength * passed;
+    float ph = along * 0.95 - uTime * 3.6 + sin(pp.x * 0.35 + pp.y * 0.45) * 1.2;
+    // 左右来回摇摆（近似对称），只留一点顺风偏置
+    float sway = amp * (sin(ph) * 0.95 + 0.14);
+    float bend = h01 * h01;
+    wp.xz += uSwayDir * (sway * 0.8 * bend);
+    // 摆到两侧时极轻微下压，去掉原先「点头式」的上下起伏
+    wp.y -= abs(sway) * 0.035 * bend;
+    // 无阵风时也保留细碎的左右微摆
+    wp.xz += uSwayDir * (sin(uTime * 1.3 + pp.x * 0.7 + pp.y * 0.5) * 0.035 * bend);
+  }
+`;
+
+/* 新画风：完全不勾边 —— 物体之间只靠色块边界区分，所以这里不再生成外壳描边 */
+function addOutline() {}
+
+// 让草坪 / 土斑边缘不规则，避免"完美圆形"的塑料感
+function wobbleDisk(geo, amount = 0.13, seed = 0) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i);
+    const r = Math.hypot(x, y);
+    if (r < 1e-4) continue;
+    const a = Math.atan2(y, x);
+    const k = 1 + amount * (0.62 * Math.sin(a * 3 + seed) + 0.38 * Math.sin(a * 7 - seed * 1.7));
+    p.setXY(i, x * k, y * k);
+  }
+  p.needsUpdate = true;
+  return geo;
+}
+
+
+/* ============================================================
+   程序化手绘贴图：草地 / 麦田
+   —— 512px 画布上的平涂色块 + 短笔触，边界柔和，无像素格
+============================================================ */
+function pixelRng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// 平滑不规则圆（手绘色块的基本形状）
+function blobPath(g, x, y, r, wob, rnd, pts = 9) {
+  const rs = [];
+  for (let i = 0; i < pts; i++) rs.push(r * (1 - wob + wob * 2 * rnd()));
+  g.beginPath();
+  const at = (i) => {
+    const a = (i % pts) / pts * Math.PI * 2;
+    return [x + Math.cos(a) * rs[i % pts], y + Math.sin(a) * rs[i % pts]];
+  };
+  let [px, py] = at(0);
+  g.moveTo(px, py);
+  for (let i = 1; i <= pts; i++) {
+    const [cx, cy] = at(i - 1);
+    const [nx, ny] = at(i);
+    g.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+  }
+  g.closePath();
+}
+
+// 九宫格重复绘制，消除贴图接缝
+function wrapped(S, fn) {
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) fn(dx * S, dy * S);
+}
+
+function grassTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rnd = pixelRng(20261202);
+  g.fillStyle = '#a0b787'; g.fillRect(0, 0, S, S);
+
+  // 大块平涂色斑（几乎无渐变，靠色块边界分出层次）
+  const tones = ['#9db283', '#a8bc90', '#97ab7d', '#aec196', '#a2b78a', '#b1c39b'];
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 26 + rnd() * 88;
+    g.fillStyle = tones[(rnd() * tones.length) | 0];
+    wrapped(S, (ox, oy) => { blobPath(g, x + ox, y + oy, r, 0.26, rnd); g.fill(); });
+  }
+  // 短草叶笔触：一两点宽、有轻微倾斜
+  const blade = ['#93a87b', '#adc095', '#8ba172', '#b7c8a1', '#a0b588'];
+  g.lineCap = 'round';
+  for (let i = 0; i < 900; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const len = 5 + rnd() * 11, lean = (rnd() - 0.5) * 4;
+    g.strokeStyle = blade[(rnd() * blade.length) | 0];
+    g.lineWidth = 1.2 + rnd() * 1.6;
+    wrapped(S, (ox, oy) => {
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + lean, y + oy - len); g.stroke();
+    });
+  }
+  // 零星小花（平涂小点，不要描边）
+  for (let i = 0; i < 40; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    g.fillStyle = ['#f7efd6', '#f6e0e2', '#fbf7ee'][(rnd() * 3) | 0];
+    wrapped(S, (ox, oy) => { blobPath(g, x + ox, y + oy, 2.4 + rnd() * 1.4, 0.2, rnd, 6); g.fill(); });
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.repeat.set(20, 20);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 麦田：竖向麦秆笔触 + 金黄/橄榄色块（低对比，让麦海连成一片）
+function wheatFieldTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rnd = pixelRng(77712);
+  g.fillStyle = '#e2c98d'; g.fillRect(0, 0, S, S);
+
+  const gold = ['#e8d093', '#ddc182', '#efd9a5', '#d7b977', '#e4c98c', '#edd8a6'];
+  const olive = ['#d6c68b', '#caba7e', '#ddcd97', '#c4b678'];
+  const pick = (pool) => pool[(rnd() * pool.length) | 0];
+
+  for (let i = 0; i < 60; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 30 + rnd() * 90;
+    g.fillStyle = pick(rnd() < 0.22 ? olive : gold);
+    wrapped(S, (ox, oy) => { blobPath(g, x + ox, y + oy, r, 0.3, rnd); g.fill(); });
+  }
+  // 麦秆：竖向短笔触
+  const straw = ['#d5b877', '#e8d29b', '#c9ac6a', '#f0dfb2', '#dcc088'];
+  g.lineCap = 'round';
+  for (let i = 0; i < 1100; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const len = 8 + rnd() * 16, lean = (rnd() - 0.5) * 5;
+    g.strokeStyle = straw[(rnd() * straw.length) | 0];
+    g.lineWidth = 1.1 + rnd() * 1.4;
+    wrapped(S, (ox, oy) => {
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + lean, y + oy - len); g.stroke();
+    });
+  }
+  // 穗头：小小的浅色椭圆块
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    g.fillStyle = rnd() < 0.55 ? '#f2dfae' : '#f9edcb';
+    wrapped(S, (ox, oy) => { blobPath(g, x + ox, y + oy, 2.6 + rnd() * 2.2, 0.25, rnd, 6); g.fill(); });
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/* ============================================================
+   地面 / 麦田地块 / 田埂
+============================================================ */
+const WALK_HALF = 27;      // 可行走半径（软阻挡）
+const FENCE_AT = 28.5;     // 围栏位置
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(140, 140),
+  toon(0xffffff, { map: grassTexture() })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const wheatFieldTex = wheatFieldTexture();
+const grassTex = ground.material.map;
+const fields = [
+  // 两大片连片麦田（小溪从中间穿过）
+  { x0: -25, x1: 25, z0: -25, z1: 8, wheat: true },
+  { x0: -25, x1: 25, z0: 21, z1: 27, wheat: true },
+  // 围栏外整片麦田：视野尽头也是金黄
+  { x0: -70, x1: -33, z0: -70, z1: 70, wheat: false },
+  { x0: 33, x1: 70, z0: -70, z1: 70, wheat: false },
+  { x0: -33, x1: 33, z0: 33, z1: 70, wheat: false },
+  { x0: -33, x1: 33, z0: -70, z1: -33, wheat: false },
+];
+
+function makeFieldPlane(f) {
+  const w = f.x1 - f.x0, h = f.z1 - f.z0;
+  const cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2;
+  // 全视野统一笔触画风；近处细分密、远景细分疏
+  const seg = f.wheat ? 0.9 : 2.6;
+  const geo = new THREE.PlaneGeometry(w, h, Math.ceil(w / seg), Math.ceil(h / seg));
+  const tile = 7.0;   // 与地面贴图同密度：1 纹素 ≈ 1.5 个像素缓冲像素，避免摩尔纹
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tile, uv.getY(i) * h / tile);
+  {
+    const pos = geo.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      // plane 位于 XY，旋转 -90° 后 localY → -worldZ
+      const wx = cx + pos.getX(i), wz = cz - pos.getY(i);
+      const t = bandTint(wx, wz);
+      col[i * 3] = t[0]; col[i * 3 + 1] = t[1]; col[i * 3 + 2] = t[2];
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const mat = toon(0xffffff, { map: wheatFieldTex, vertexColors: true });
+  if (f.wheat) {
+    // 田面笔触也随阵风沿屏幕水平方向轻摇，让整片麦海一起左右摆
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, shared);
+      shader.vertexShader = WIND_DECL + shader.vertexShader.replace(
+        '#include <project_vertex>',
+        /* glsl */`
+          vec4 mvPosition = vec4(transformed, 1.0);
+          vec4 wp = modelMatrix * mvPosition;
+          applyWind(wp, 0.14);
+          mvPosition = viewMatrix * wp;
+          gl_Position = projectionMatrix * mvPosition;
+        `
+      );
+    };
+  }
+  const m = new THREE.Mesh(geo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(cx, 0.012, cz);
+  m.receiveShadow = true;
+  scene.add(m);
+}
+fields.forEach(makeFieldPlane);
+
+// 风车周围：连片麦田中的一块草地空场
+{
+  const CLEAR_R = 6.6;
+  const diskGeo = new THREE.CircleGeometry(CLEAR_R, 44);
+  const uv = diskGeo.attributes.uv;
+  const k = (CLEAR_R * 2) / 7; // 与地面贴图密度一致（7 单位/图块）
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - 0.5) * k + 0.5, (uv.getY(i) - 0.5) * k + 0.5);
+  wobbleDisk(diskGeo, 0.15, 1.7);
+  const diskTex = grassTex.clone();
+  diskTex.repeat.set(1, 1);
+  diskTex.needsUpdate = true;
+  const disk = new THREE.Mesh(diskGeo, toon(0xffffff, { map: diskTex }));
+  disk.rotation.x = -Math.PI / 2;
+  disk.position.set(0, 0.02, -4);
+  disk.receiveShadow = true;
+  scene.add(disk);
+}
+
+/* ---------- 静态几何收集（合并渲染） ---------- */
+const staticParts = [];
+function pushStatic(geo, color, matrix) {
+  let g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (matrix) g.applyMatrix4(matrix);
+  const c = new THREE.Color(color);
+  const n = g.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  if (!g.attributes.uv) {
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  }
+  staticParts.push(g);
+}
+const _m4 = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+function mat4(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+  _e.set(rx, ry, rz); _q.setFromEuler(_e);
+  return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.clone(), new THREE.Vector3(sx, sy, sz));
+}
+
+// 田块描边（深色细边）
+const FIELD_EDGE = 0xc9b78f;
+fields.filter(f => f.wheat).forEach(f => {
+  const cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2, w = f.x1 - f.x0, h = f.z1 - f.z0;
+  pushStatic(new THREE.BoxGeometry(w + 0.2, 0.06, 0.14), FIELD_EDGE, mat4(cx, 0.03, f.z0 - 0.07));
+  pushStatic(new THREE.BoxGeometry(w + 0.2, 0.06, 0.14), FIELD_EDGE, mat4(cx, 0.03, f.z1 + 0.07));
+  pushStatic(new THREE.BoxGeometry(0.14, 0.06, h + 0.2), FIELD_EDGE, mat4(f.x0 - 0.07, 0.03, cz));
+  pushStatic(new THREE.BoxGeometry(0.14, 0.06, h + 0.2), FIELD_EDGE, mat4(f.x1 + 0.07, 0.03, cz));
+});
+
+// 围栏
+const WOOD = 0xb59a78, WOOD_DARK = 0xa08a68;
+for (let i = -56; i <= 56; i += 2) {
+  const p = i * 0.5 * 1.0; // 每 2 单位一根（FENCE_AT 范围内）
+  if (p >= -FENCE_AT && p <= FENCE_AT) {
+    pushStatic(new THREE.BoxGeometry(0.18, 1.0, 0.18), WOOD, mat4(p, 0.5, -FENCE_AT));
+    pushStatic(new THREE.BoxGeometry(0.18, 1.0, 0.18), WOOD, mat4(p, 0.5, FENCE_AT));
+    pushStatic(new THREE.BoxGeometry(0.18, 1.0, 0.18), WOOD, mat4(-FENCE_AT, 0.5, p));
+    pushStatic(new THREE.BoxGeometry(0.18, 1.0, 0.18), WOOD, mat4(FENCE_AT, 0.5, p));
+  }
+}
+const railLen = FENCE_AT * 2 + 0.2;
+for (const y of [0.42, 0.78]) {
+  pushStatic(new THREE.BoxGeometry(railLen, 0.09, 0.09), WOOD_DARK, mat4(0, y, -FENCE_AT));
+  pushStatic(new THREE.BoxGeometry(railLen, 0.09, 0.09), WOOD_DARK, mat4(0, y, FENCE_AT));
+  pushStatic(new THREE.BoxGeometry(0.09, 0.09, railLen), WOOD_DARK, mat4(-FENCE_AT, y, 0));
+  pushStatic(new THREE.BoxGeometry(0.09, 0.09, railLen), WOOD_DARK, mat4(FENCE_AT, y, 0));
+}
+
+/* ---------- 树 / 灌木 / 花朵 / 石头 / 草垛 ---------- */
+const obstacles = [];
+function addTree(x, z, s = 1) {
+  pushStatic(new THREE.CylinderGeometry(0.17 * s, 0.27 * s, 1.6 * s, 7), 0x8a664a, mat4(x, 0.8 * s, z));
+  const greens = [0x9cb87f, 0xaac78f, 0x90ad74, 0xb8cfa0];
+  pushStatic(new THREE.SphereGeometry(1.15 * s, 10, 8), greens[(Math.random() * 4) | 0], mat4(x, 2.1 * s, z));
+  pushStatic(new THREE.SphereGeometry(0.82 * s, 9, 7), greens[(Math.random() * 4) | 0], mat4(x + 0.75 * s, 1.75 * s, z + 0.3 * s));
+  pushStatic(new THREE.SphereGeometry(0.75 * s, 9, 7), greens[(Math.random() * 4) | 0], mat4(x - 0.7 * s, 1.85 * s, z - 0.35 * s));
+  pushStatic(new THREE.SphereGeometry(0.7 * s, 9, 7), greens[(Math.random() * 4) | 0], mat4(x + 0.1 * s, 2.75 * s, z - 0.2 * s));
+  obstacles.push({ x, z, r: 0.55 * s });
+}
+function addBush(x, z, s = 1) {
+  const greens = [0xa1bf8b, 0xafcb99, 0x95b37e];
+  pushStatic(new THREE.SphereGeometry(0.55 * s, 9, 7), greens[(Math.random() * 3) | 0], mat4(x, 0.32 * s, z, 0, 0, 0, 1.2, 0.75, 1));
+  pushStatic(new THREE.SphereGeometry(0.38 * s, 8, 6), greens[(Math.random() * 3) | 0], mat4(x + 0.45 * s, 0.26 * s, z + 0.1, 0, 0, 0, 1.1, 0.7, 1));
+}
+function addFlower(x, z) {
+  const cols = [0xf5b3bd, 0xf8e6a2, 0xffffff, 0xf3c0e4, 0xf7d1a8];
+  const col = cols[(Math.random() * cols.length) | 0];
+  pushStatic(new THREE.CylinderGeometry(0.015, 0.02, 0.16, 4), 0x6d9a4f, mat4(x, 0.08, z));
+  pushStatic(new THREE.SphereGeometry(0.075, 6, 5), col, mat4(x, 0.18, z));
+  pushStatic(new THREE.SphereGeometry(0.03, 5, 4), 0xf4dfa4, mat4(x, 0.245, z));
+}
+function addStone(x, z, s = 1) {
+  const cols = [0xc6c0b2, 0xd1cbbe, 0xb3ada1];
+  pushStatic(new THREE.DodecahedronGeometry(0.26 * s, 0), cols[(Math.random() * 3) | 0], mat4(x, 0.13 * s, z, rand(0, 3), rand(0, 3), 0, 1.3, 0.65, 1));
+}
+function addHayBale(x, z, rotY) {
+  pushStatic(new THREE.CylinderGeometry(0.62, 0.62, 1.05, 12), 0xe0cd9f, mat4(x, 0.62, z, 0, rotY, Math.PI / 2));
+  pushStatic(new THREE.CylinderGeometry(0.64, 0.64, 0.08, 12), 0xcbb98f, mat4(x, 0.62, z, 0, rotY, Math.PI / 2));
+  obstacles.push({ x, z, r: 0.95 });
+}
+
+// 围栏外的树带
+for (let i = 0; i < 26; i++) {
+  const side = (Math.random() * 4) | 0;
+  const d = rand(FENCE_AT + 4, FENCE_AT + 24);
+  const t = rand(-FENCE_AT - 20, FENCE_AT + 20);
+  let x, z;
+  if (side === 0) { x = t; z = -d; } else if (side === 1) { x = t; z = d; }
+  else if (side === 2) { x = -d; z = t; } else { x = d; z = t; }
+  addTree(x, z, rand(0.85, 1.35));
+}
+// 场景内几棵树与草垛
+addTree(-18, 2.5, 1.0);
+addTree(17.5, 3.5, 0.95);
+addTree(-9, -25.5, 1.05);
+addTree(24, 21, 1.1);
+addTree(-25, 17, 0.9);
+addHayBale(-3.4, -7.6, 0.3);
+addHayBale(-3.9, -5.4, -0.2);
+
+/* ---------- 小溪 ---------- */
+const streamPoints = [
+  new THREE.Vector3(-44, 0, 15), new THREE.Vector3(-30, 0, 11), new THREE.Vector3(-16, 0, 12.5),
+  new THREE.Vector3(-4, 0, 17), new THREE.Vector3(8, 0, 18), new THREE.Vector3(19, 0, 14.5),
+  new THREE.Vector3(30, 0, 10.5), new THREE.Vector3(46, 0, 8),
+];
+const streamCurve = new THREE.CatmullRomCurve3(streamPoints, false, 'centripetal');
+const STREAM_HALF = 1.25;
+const streamSamples = streamCurve.getSpacedPoints(260);
+
+function distToStream(x, z) {
+  let best = Infinity;
+  for (let i = 0; i < streamSamples.length; i++) {
+    const p = streamSamples[i];
+    const dx = p.x - x, dz = p.z - z;
+    const d = dx * dx + dz * dz;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
+function buildRibbon(curve, o0, o1, y, across0 = 0, across1 = 1, segments = 220) {
+  const pos = [], uv = [], idx = [];
+  let dist = 0, prev = null;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const p = curve.getPointAt(t);
+    const tan = curve.getTangentAt(t);
+    const nx = -tan.z, nz = tan.x;
+    if (prev) dist += p.distanceTo(prev);
+    prev = p;
+    pos.push(p.x + nx * o0, y, p.z + nz * o0, p.x + nx * o1, y, p.z + nz * o1);
+    uv.push(across0, dist / 3, across1, dist / 3);
+    if (i < segments) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/* ============================================================
+   土路：小屋门前 → 风车旁 → 溪岸
+============================================================ */
+const COTTAGE = { x: 9.5, z: -5.5, r: 4.6 };
+
+const pathCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(8.5, 0, -3.6),
+  new THREE.Vector3(7.6, 0, -1.9),
+  new THREE.Vector3(6.0, 0, -0.6),
+  new THREE.Vector3(3.4, 0, 0.6),
+  new THREE.Vector3(1.6, 0, 2.9),
+  new THREE.Vector3(1.9, 0, 5.9),
+  new THREE.Vector3(2.9, 0, 9.3),
+  new THREE.Vector3(3.1, 0, 12.6),
+  new THREE.Vector3(2.2, 0, 15.4),
+], false, 'centripetal');
+const PATH_HALF = 0.92;
+const pathSamples = pathCurve.getSpacedPoints(200);
+function distToPath(x, z) {
+  let best = Infinity;
+  for (let i = 0; i < pathSamples.length; i++) {
+    const p = pathSamples[i];
+    const dx = p.x - x, dz = p.z - z;
+    const d = dx * dx + dz * dz;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
+// 路面 + 路肩
+{
+  const road = new THREE.Mesh(buildRibbon(pathCurve, -PATH_HALF, PATH_HALF, 0.026), toon(0xd8c8a8));
+  road.receiveShadow = true;
+  scene.add(road);
+  for (const s of [-1, 1]) {
+    const edge = new THREE.Mesh(
+      buildRibbon(pathCurve, s * PATH_HALF, s * (PATH_HALF + 0.14), 0.03),
+      toon(0xc6b494)
+    );
+    edge.receiveShadow = true;
+    scene.add(edge);
+  }
+  // 路面碎石
+  const rnd = pixelRng(3131);
+  for (let i = 0; i < 46; i++) {
+    const t = rnd();
+    const p = pathCurve.getPointAt(t);
+    const tan = pathCurve.getTangentAt(t);
+    const off = (rnd() - 0.5) * PATH_HALF * 1.5;
+    pushStatic(
+      new THREE.BoxGeometry(0.1 + rnd() * 0.07, 0.05, 0.08 + rnd() * 0.06),
+      rnd() < 0.5 ? 0xcbb897 : 0xbfa98a,
+      mat4(p.x - tan.z * off, 0.035, p.z + tan.x * off, 0, rnd() * 3, 0)
+    );
+  }
+}
+
+/* ============================================================
+   白色小屋（白墙 + 深色木窗框，参考图的那栋）
+============================================================ */
+const WALL = 0xf8f2e3, BEAM = 0x8d6d52, ROOF_C = 0xa89279, ROOF_D = 0x8d7a68, INK = 0x4a3c30;
+const cottage = new THREE.Group();
+cottage.position.set(COTTAGE.x, 0, COTTAGE.z);
+cottage.rotation.y = 0;   // 轴对齐：等距视角下正好看到两个立面
+scene.add(cottage);
+
+function hPart(geo, color, x, y, z, parent = cottage, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, toon(color));
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m); addOutline(m);
+  return m;
+}
+
+const BW = 3.8, BH = 2.5, BD = 3.0, GH = 1.15;
+const RIDGE_Y = BH + GH;
+
+// 墙体
+hPart(new THREE.BoxGeometry(BW, BH, BD), WALL, 0, BH / 2, 0);
+// 木构架：四角立柱 + 上下横梁
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  hPart(new THREE.BoxGeometry(0.18, BH, 0.18), BEAM, sx * (BW / 2 - 0.05), BH / 2, sz * (BD / 2 - 0.05));
+}
+hPart(new THREE.BoxGeometry(BW + 0.06, 0.16, BD + 0.06), BEAM, 0, BH - 0.08, 0);
+hPart(new THREE.BoxGeometry(BW + 0.04, 0.14, BD + 0.04), BEAM, 0, 0.07, 0);
+// 半木结构的竖向木条（正反面）
+for (const sz of [-1, 1]) {
+  for (const sx of [-1, 1]) {
+    hPart(new THREE.BoxGeometry(0.11, BH - 0.2, 0.09), BEAM, sx * 1.45, BH / 2, sz * (BD / 2 + 0.01));
+  }
+}
+// 斜撑（木构架的斜梁）
+hPart(new THREE.BoxGeometry(0.09, 0.8, 0.09), BEAM, 1.72, 1.9, BD / 2 + 0.01, cottage, 0, 0, 0.55);
+hPart(new THREE.BoxGeometry(0.09, 0.8, 0.09), BEAM, -1.72, 1.9, BD / 2 + 0.01, cottage, 0, 0, -0.55);
+
+// 山墙三角
+function triGeo(w, h) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2, 0, 0, w / 2, 0, 0, 0, h, 0], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+  g.computeVertexNormals();
+  return g;
+}
+for (const sz of [-1, 1]) {
+  const m = new THREE.Mesh(triGeo(BW, GH), toon(WALL, { side: THREE.DoubleSide }));
+  m.position.set(0, BH, sz * (BD / 2 - 0.02));
+  m.rotation.y = sz > 0 ? 0 : Math.PI;
+  m.castShadow = true; m.receiveShadow = true;
+  cottage.add(m);
+  // 山墙木框
+  if (sz > 0) {
+    hPart(new THREE.BoxGeometry(0.11, GH - 0.1, 0.08), BEAM, 0, BH + GH / 2, BD / 2 + 0.02);
+    hPart(new THREE.BoxGeometry(BW - 0.1, 0.11, 0.08), BEAM, 0, BH + 0.06, BD / 2 + 0.02);
+  }
+}
+
+// 屋顶两坡
+{
+  const EAVE_Y = BH + 0.06;
+  const EAVE_Z = BD / 2 + 0.14;
+  const L = Math.hypot(EAVE_Z, RIDGE_Y - EAVE_Y);
+  const ang = Math.atan2(RIDGE_Y - EAVE_Y, EAVE_Z);
+  for (const s of [1, -1]) {
+    const slab = new THREE.BoxGeometry(BW + 0.36, 0.14, L + 0.06);
+    hPart(slab, s > 0 ? ROOF_C : ROOF_D, 0, (RIDGE_Y + EAVE_Y) / 2, s * EAVE_Z / 2,
+      cottage, s * ang, 0, 0);
+  }
+  // 屋脊
+  hPart(new THREE.BoxGeometry(BW + 0.42, 0.13, 0.2), ROOF_D, 0, RIDGE_Y + 0.03, 0);
+  // 烟囱
+  hPart(new THREE.BoxGeometry(0.4, 1.3, 0.4), 0xb5907a, 1.15, RIDGE_Y - 0.02, 0.28);
+  hPart(new THREE.BoxGeometry(0.5, 0.12, 0.5), 0x9d8270, 1.15, RIDGE_Y + 0.63, 0.28);
+}
+
+// 窗与门（深色木框 + 深色玻璃）
+function addWindow(x, y, w, h, z, ry = 0, lit = false) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = ry;
+  cottage.add(g);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.15, h + 0.15, 0.08), toon(BEAM));
+  frame.castShadow = true; g.add(frame); addOutline(frame);
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), toon(lit ? 0xdfc07e : 0x5c4c3b));
+  pane.position.z = 0.05; g.add(pane);
+  const mV = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, 0.05), toon(BEAM));
+  mV.position.z = 0.08; g.add(mV);
+  const mH = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.05), toon(BEAM));
+  mH.position.z = 0.08; g.add(mH);
+  return g;
+}
+addWindow(0.62, 1.45, 0.62, 0.72, BD / 2 + 0.03, 0, true);          // 正面亮着的窗
+addWindow(BW / 2 + 0.03, 1.45, 0.62, 0.72, 0.35, Math.PI / 2);      // 侧面窗
+addWindow(0, BH + 0.42, 0.3, 0.34, BD / 2 + 0.05);                  // 阁楼小窗
+
+{
+  // 门
+  hPart(new THREE.BoxGeometry(0.8, 1.32, 0.1), 0x7a5c45, -0.95, 0.66, BD / 2 + 0.02);
+  hPart(new THREE.BoxGeometry(0.16, 0.16, 0.06), 0xefdaa2, -0.71, 0.68, BD / 2 + 0.09);
+  // 台阶
+  hPart(new THREE.BoxGeometry(1.1, 0.14, 0.42), 0xc7c0af, -0.95, 0.07, BD / 2 + 0.25);
+}
+
+// 小屋周围：草地空场 + 界石
+{
+  const R = COTTAGE.r + 0.5;
+  const diskGeo = new THREE.CircleGeometry(R, 40);
+  const uv = diskGeo.attributes.uv;
+  const k = (R * 2) / 7;   // 与地面贴图密度一致（7 单位/图块）
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - 0.5) * k + 0.5, (uv.getY(i) - 0.5) * k + 0.5);
+  wobbleDisk(diskGeo, 0.17, 4.2);
+  const dTex = grassTex.clone();
+  dTex.repeat.set(1, 1);
+  dTex.needsUpdate = true;
+  const disk = new THREE.Mesh(diskGeo, toon(0xffffff, { map: dTex }));
+  disk.rotation.x = -Math.PI / 2;
+  disk.position.set(COTTAGE.x, 0.025, COTTAGE.z);
+  disk.receiveShadow = true;
+  scene.add(disk);
+  obstacles.push({ x: COTTAGE.x, z: COTTAGE.z, r: 2.6 });
+  // 门前灌木与花
+  addBush(COTTAGE.x + 2.3, COTTAGE.z + 2.4, 1.0);
+  addBush(COTTAGE.x + 0.4, COTTAGE.z + 3.7, 0.85);
+  for (let i = 0; i < 14; i++) {
+    addFlower(COTTAGE.x + rand(-3.8, 4.4), COTTAGE.z + rand(2.0, 4.8));
+  }
+}
+
+
+const bank = new THREE.Mesh(
+  buildRibbon(streamCurve, -STREAM_HALF - 0.75, STREAM_HALF + 0.75, 0.02),
+  toon(0xe2d8ba)
+);
+bank.receiveShadow = true;
+scene.add(bank);
+// 岸边不用深色描边，靠「沙色岸 → 水色」两块颜色的交界自然分界
+for (const s of [-1, 1]) {
+  const a = s * (STREAM_HALF + 0.66), b = s * (STREAM_HALF + 0.9);
+  const edge = new THREE.Mesh(
+    buildRibbon(streamCurve, a, b, 0.045),
+    toon(0xd9cead)
+  );
+  scene.add(edge);
+}
+
+// 水面：一整块平涂水色 + 两道缓慢移动的浅色水纹，不做反光点
+const waterUniforms = {
+  uTime: shared.uTime,
+  uShallow: { value: new THREE.Color(0xd3e4d9) },
+  uDeep: { value: new THREE.Color(0xa9c9c1) },
+  uGlint: { value: new THREE.Color(0xf3f7f0) },
+};
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: waterUniforms,
+  transparent: true,
+  depthWrite: false,
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime; uniform vec3 uShallow, uDeep, uGlint;
+    varying vec2 vUv;
+    void main() {
+      // 中间一整块纯色，只有贴岸处略浅
+      float nearEdge = smoothstep(0.12, 0.0, vUv.x) + smoothstep(0.88, 1.0, vUv.x);
+      vec3 col = mix(uDeep, uShallow, clamp(nearEdge, 0.0, 1.0) * 0.6);
+      // 两道水纹：边缘硬一点的浅色带，像手绘的一笔
+      float w1 = smoothstep(0.62, 0.70, sin(vUv.y * 5.5 - uTime * 1.1 + vUv.x * 3.0) * 0.5 + 0.5);
+      float w2 = smoothstep(0.80, 0.90, sin(vUv.y * 10.0 - uTime * 1.7 + vUv.x * 8.0) * 0.5 + 0.5);
+      col = mix(col, uGlint, w1 * 0.30 + w2 * 0.16);
+      // 岸边浅沫
+      float foam = smoothstep(0.045, 0.0, vUv.x) + smoothstep(0.955, 1.0, vUv.x);
+      col = mix(col, uShallow, foam * 0.85);
+      gl_FragColor = vec4(col, 0.95);
+      #include <colorspace_fragment>
+    }`,
+});
+const water = new THREE.Mesh(buildRibbon(streamCurve, -STREAM_HALF, STREAM_HALF, 0.07), waterMat);
+water.renderOrder = 2;
+scene.add(water);
+
+// 涟漪池
+const ripples = [];
+{
+  const ringGeo = new THREE.RingGeometry(0.5, 0.62, 28);
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xeafbff, transparent: true, opacity: 0, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.1;
+    m.visible = false;
+    m.renderOrder = 3;
+    scene.add(m);
+    ripples.push({ mesh: m, t: 1 });
+  }
+}
+function spawnRipple(x, z) {
+  let r = ripples.find(r => r.t >= 1) || ripples[0];
+  r.t = 0;
+  r.mesh.position.set(x, 0.1, z);
+  r.mesh.visible = true;
+}
+function updateRipples(dt) {
+  for (const r of ripples) {
+    if (r.t >= 1) continue;
+    r.t += dt / 0.9;
+    const s = 0.25 + r.t * 2.4;
+    r.mesh.scale.set(s, s, 1);
+    r.mesh.material.opacity = Math.max(0, (1 - r.t)) * 0.75;
+    if (r.t >= 1) r.mesh.visible = false;
+  }
+}
+
+/* ============================================================
+   麦穗（实例化 + 顶点着色器麦浪）
+============================================================ */
+function buildWheatGeometry() {
+  const parts = [];
+  const colored = (geo, hex, targets) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const c = new THREE.Color(hex);
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    targets.forEach(t => t.push(g));
+  };
+  // 每丛 = 一小团根部 + 几根竖直麦秆（齐腰高，才看得出是小麦）
+  const base = new THREE.SphereGeometry(0.34, 8, 3);
+  base.scale(1, 0.30, 1);
+  base.translate(0, 0.07, 0);
+  colored(base, 0xc9a867, [parts]);
+
+  // 麦秆：细长、微倾；越高越浅，顶端是穗头的浅金色
+  const STEM_D = 0.075;
+  const stemCol = (g, H) => {
+    const pos = g.attributes.position, n = pos.count;
+    const cA = new THREE.Color(0xc29f5c), cB = new THREE.Color(0xeedaab);
+    const arr = new Float32Array(n * 3), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const t = clamp(pos.getY(i) / H, 0, 1);
+      c.copy(cA).lerp(cB, t * t * 0.82 + 0.06);
+      arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  };
+
+  const n = 7;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand(-0.5, 0.5);
+    const r = rand(0.05, 0.20);
+    const ox = Math.cos(a) * r, oz = Math.sin(a) * r;
+    const H = rand(0.72, 1.06);                       // 每根的高度
+    const ear = new THREE.SphereGeometry(STEM_D, 5, 3);
+    ear.scale(1, H / (STEM_D * 2), rand(0.85, 1.1));  // 拉成一根麦秆
+    ear.rotateZ(rand(-0.30, 0.30));
+    ear.rotateX(rand(-0.22, 0.22));
+    ear.translate(ox, H / 2, oz);
+    stemCol(ear, H);
+    const g = ear.index ? ear.toNonIndexed() : ear;
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    parts.push(g);
+  }
+  return mergeGeometries(parts, false);
+}
+const wheatGeo = buildWheatGeometry();
+
+const wheatMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: wheatGradientMap });
+wheatMat.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, shared);
+  shader.vertexShader = WIND_DECL + shader.vertexShader.replace(
+    '#include <project_vertex>',
+    /* glsl */`
+      vec4 mvPosition = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      vec4 wp = modelMatrix * mvPosition;
+      applyWind(wp, clamp(position.y / 1.05, 0.0, 1.0));
+      mvPosition = viewMatrix * wp;
+      gl_Position = projectionMatrix * mvPosition;
+    `
+  );
+};
+
+// 收集麦丛位置
+const wheatPositions = [];
+{
+  const spacing = 0.44;
+  const windmillPos = { x: 0, z: -4 };
+  for (const f of fields) {
+    if (!f.wheat) continue;
+    for (let x = f.x0 + 0.35; x < f.x1 - 0.2; x += spacing) {
+      for (let z = f.z0 + 0.35; z < f.z1 - 0.2; z += spacing) {
+        const px = x + rand(-0.24, 0.24), pz = z + rand(-0.24, 0.24);
+        if (Math.hypot(px - windmillPos.x, pz - windmillPos.z) < 6.7) continue;
+        if (Math.hypot(px - COTTAGE.x, pz - COTTAGE.z) < COTTAGE.r + 0.4) continue;
+        if (distToPath(px, pz) < PATH_HALF + 0.58) continue;
+        if (distToStream(px, pz) < STREAM_HALF + 0.9) continue;
+        wheatPositions.push({ x: px, z: pz });
+      }
+    }
+  }
+}
+const wheat = new THREE.InstancedMesh(wheatGeo, wheatMat, wheatPositions.length);
+wheat.castShadow = false;
+wheat.receiveShadow = false;
+wheat.frustumCulled = false;
+{
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const col = new THREE.Color();
+  wheatPositions.forEach((w, i) => {
+    const sc = rand(0.92, 1.14);
+    e.set(rand(-0.1, 0.1), rand(0, Math.PI * 2), rand(-0.1, 0.1));
+    q.setFromEuler(e);
+    m.compose(p.set(w.x, 0, w.z), q, s.set(sc, sc * rand(0.78, 0.98), sc));
+    wheat.setMatrixAt(i, m);
+    // 与田面共用色带；抖动压小，让颜色连成片而不是一丛一丛跳色
+    const t = bandTint(w.x, w.z);
+    const jitter = rand(0.94, 1.06);
+    col.setRGB(t[0] * jitter, t[1] * jitter, t[2] * jitter);
+    wheat.setColorAt(i, col);
+  });
+  wheat.instanceMatrix.needsUpdate = true;
+  wheat.instanceColor.needsUpdate = true;
+}
+scene.add(wheat);
+
+// 麦田改为连片穗海：不再给单丛描深色边（会把一丛丛轮廓勾出来）
+// 角色 / 风车 / 溪岸 / 围栏的漫画描边保留
+
+/* ---------- 草丛：实例化、随风摆动 ---------- */
+function buildGrassTuftGeometry() {
+  const pos = [], nor = [], col = [], uvs = [];
+  const base = new THREE.Color(0x9db884), tip = new THREE.Color(0xd7e4bd);
+  const push = (x, y, z, c) => {
+    pos.push(x, y, z); nor.push(0, 1, 0); col.push(c.r, c.g, c.b); uvs.push(0, y / 0.45);
+  };
+  const blades = 4;
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + rand(0, 0.9);
+    const bx = Math.cos(a) * 0.05, bz = Math.sin(a) * 0.05;
+    const h = rand(0.26, 0.42), w = rand(0.04, 0.06);
+    const lean = rand(0.05, 0.14);
+    const tx = bx + Math.cos(a) * lean, tz = bz + Math.sin(a) * lean;
+    const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+    const mx = (bx + tx) / 2, mz = (bz + tz) / 2, my = h * 0.55;
+    // 两段四边形：底 → 中 → 尖
+    const b0 = [bx - px, 0, bz - pz], b1 = [bx + px, 0, bz + pz];
+    const m0 = [mx - px * 0.6, my, mz - pz * 0.6], m1 = [mx + px * 0.6, my, mz + pz * 0.6];
+    const mid = base.clone().lerp(tip, 0.5);
+    push(...b0, base); push(...b1, base); push(...m1, mid);
+    push(...b0, base); push(...m1, mid); push(...m0, mid);
+    push(...m0, mid); push(...m1, mid); push(tx, h, tz, tip);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return g;
+}
+const grassTuftGeo = buildGrassTuftGeometry();
+const grassTuftMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap, side: THREE.DoubleSide });
+grassTuftMat.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, shared);
+  shader.vertexShader = WIND_DECL + shader.vertexShader.replace(
+    '#include <project_vertex>',
+    /* glsl */`
+      vec4 mvPosition = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      vec4 wp = modelMatrix * mvPosition;
+      applyWind(wp, clamp(position.y / 0.8, 0.0, 1.0));
+      mvPosition = viewMatrix * wp;
+      gl_Position = projectionMatrix * mvPosition;
+    `
+  );
+};
+const grassTufts = (() => {
+  const inAnyField = (x, z) => fields.some(f => x > f.x0 - 0.3 && x < f.x1 + 0.3 && z > f.z0 - 0.3 && z < f.z1 + 0.3) && Math.hypot(x, z + 4) > 6.4;
+  const ok = (x, z) => !inAnyField(x, z) && distToStream(x, z) > STREAM_HALF + 1.0
+    && Math.hypot(x, z + 4) > 2.6 && distToPath(x, z) > PATH_HALF + 0.2;
+  const spots = [];
+  // 围栏内密、围栏外疏
+  let tries = 0;
+  while (spots.length < 2400 && tries++ < 20000) {
+    const x = rand(-FENCE_AT + 0.4, FENCE_AT - 0.4), z = rand(-FENCE_AT + 0.4, FENCE_AT - 0.4);
+    if (ok(x, z)) spots.push({ x, z, s: rand(0.8, 1.3) });
+  }
+  tries = 0;
+  while (spots.length < 4000 && tries++ < 20000) {
+    const x = rand(-58, 58), z = rand(-58, 58);
+    if (Math.abs(x) < FENCE_AT + 0.5 && Math.abs(z) < FENCE_AT + 0.5) continue;
+    if (!ok(x, z)) continue;
+    spots.push({ x, z, s: rand(0.9, 1.5) });
+  }
+  const mesh = new THREE.InstancedMesh(grassTuftGeo, grassTuftMat, spots.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const c = new THREE.Color();
+  spots.forEach((sp, i) => {
+    e.set(0, rand(0, Math.PI * 2), 0); q.setFromEuler(e);
+    m.compose(p.set(sp.x, 0, sp.z), q, s.set(sp.s, sp.s * rand(0.85, 1.2), sp.s));
+    mesh.setMatrixAt(i, m);
+    c.setHSL(rand(0.22, 0.27), rand(0.0, 0.1), rand(0.85, 1.0));
+    mesh.setColorAt(i, c);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.instanceColor.needsUpdate = true;
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = false;
+  scene.add(mesh);
+  return mesh;
+})();
+
+/* ============================================================
+   风车（中央）
+============================================================ */
+const windmill = new THREE.Group();
+windmill.position.set(0, 0, -4);
+windmill.rotation.y = CAM_AZ; // 正面朝向相机
+windmill.scale.setScalar(0.94);
+scene.add(windmill);
+
+const MILL_CREAM = 0xc2a67e, MILL_ROOF = 0xad7060, MILL_WOOD = 0x8f6f52, MILL_WOOD_D = 0x6f5942;
+function millPart(geo, color, x, y, z, parent = windmill, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, toon(color));
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  addOutline(m);
+  return m;
+}
+// 石砌基座
+millPart(new THREE.CylinderGeometry(1.62, 1.74, 0.8, 8), 0xc7bda9, 0, 0.4, 0);
+// 塔身（瘦高，8 边形更像素）
+millPart(new THREE.CylinderGeometry(0.96, 1.52, 7.4, 8), MILL_CREAM, 0, 3.7, 0);
+// 顶部环形平台
+millPart(new THREE.CylinderGeometry(1.16, 1.16, 0.24, 8), MILL_WOOD, 0, 7.5, 0);
+// 屋顶
+millPart(new THREE.ConeGeometry(1.34, 1.95, 8), MILL_ROOF, 0, 8.6, 0);
+millPart(new THREE.SphereGeometry(0.17, 8, 6), MILL_WOOD_D, 0, 9.62, 0);
+// 门与窗
+millPart(new THREE.BoxGeometry(0.74, 1.35, 0.2), MILL_WOOD, 0, 0.95, 1.62, windmill, 0.06, 0, 0);
+millPart(new THREE.BoxGeometry(0.1, 0.1, 0.06), 0xf2d27a, 0.2, 0.95, 1.74, windmill, 0.06, 0, 0);
+millPart(new THREE.BoxGeometry(0.5, 0.5, 0.14), MILL_WOOD_D, 0.4, 3.5, 1.24, windmill, -0.08, 0, 0);
+millPart(new THREE.BoxGeometry(0.5, 0.5, 0.14), MILL_WOOD_D, -0.42, 5.3, 1.14, windmill, -0.08, 0, 0);
+// 轴
+millPart(new THREE.CylinderGeometry(0.2, 0.24, 1.15, 8), MILL_WOOD_D, 0, 6.15, 1.42, windmill, Math.PI / 2, 0, 0);
+
+// 叶片组
+const bladeGroup = new THREE.Group();
+bladeGroup.position.set(0, 6.15, 1.98);
+windmill.add(bladeGroup);
+millPart(new THREE.CylinderGeometry(0.38, 0.38, 0.44, 8), MILL_WOOD, 0, 0, 0, bladeGroup, Math.PI / 2, 0, 0);
+millPart(new THREE.SphereGeometry(0.2, 8, 6), MILL_WOOD_D, 0, 0, 0.26, bladeGroup);
+for (let k = 0; k < 4; k++) {
+  const arm = new THREE.Group();
+  arm.rotation.z = k * Math.PI / 2;
+  bladeGroup.add(arm);
+  // 主梁
+  millPart(new THREE.BoxGeometry(0.18, 3.95, 0.1), MILL_WOOD, 0, 2.02, 0.08, arm);
+  // 帆面（居中在梁上，形成干净的十字）
+  millPart(new THREE.BoxGeometry(1.06, 3.5, 0.05), 0xffffff, 0, 2.15, 0.13, arm);
+  // 横杆
+  for (const y of [0.55, 1.6, 2.65, 3.75]) {
+    millPart(new THREE.BoxGeometry(1.1, 0.07, 0.07), MILL_WOOD_D, 0, y, 0.16, arm);
+  }
+}
+// 叶片不投影：细长白帆的阴影会变成地上几道灰痕，破坏干净的画面
+bladeGroup.traverse(o => { if (o.isMesh) o.castShadow = false; });
+
+// 基座土圈
+{
+  const dirt = new THREE.Mesh(wobbleDisk(new THREE.CircleGeometry(3.2, 28), 0.16, 2.9), toon(0xcdb389));
+  dirt.rotation.x = -Math.PI / 2;
+  dirt.position.set(0, 0.028, -4);
+  dirt.receiveShadow = true;
+  scene.add(dirt);
+  obstacles.push({ x: 0, z: -4, r: 2.2 });
+}
+
+/* ============================================================
+   静态几何合并 + 描边
+============================================================ */
+{
+  // 场景内点缀：灌木、花、石头
+  const inField = (x, z) => fields.some(f => f.wheat && x > f.x0 - 0.6 && x < f.x1 + 0.6 && z > f.z0 - 0.6 && z < f.z1 + 0.6) && Math.hypot(x, z + 4) > 6.3;
+  let placed = 0, tries = 0;
+  while (placed < 64 && tries++ < 1200) {
+    const x = rand(-WALK_HALF + 1, WALK_HALF - 1), z = rand(-WALK_HALF + 1, WALK_HALF - 1);
+    if (inField(x, z)) continue;
+    if (distToStream(x, z) < STREAM_HALF + 1.1) continue;
+    if (distToPath(x, z) < PATH_HALF + 0.7) continue;
+    if (Math.hypot(x, z + 4) < 4.2) continue;
+    if (obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.8)) continue;
+    const r = Math.random();
+    if (r < 0.45) addFlower(x, z);
+    else if (r < 0.75) addBush(x, z, rand(0.7, 1.1));
+    else addStone(x, z, rand(0.7, 1.2));
+    placed++;
+  }
+  // 溪边石头
+  for (let i = 0; i < 14; i++) {
+    const t = i / 14;
+    const p = streamCurve.getPointAt(t);
+    const tan = streamCurve.getTangentAt(t);
+    const side = i % 2 ? 1 : -1;
+    addStone(p.x - tan.z * (STREAM_HALF + 1.05) * side, p.z + tan.x * (STREAM_HALF + 1.05) * side, rand(0.6, 1.0));
+  }
+
+  const merged = mergeGeometries(staticParts, false);
+  const staticMat = toon(0xffffff, { vertexColors: true });
+  const staticMesh = new THREE.Mesh(merged, staticMat);
+  staticMesh.castShadow = true;
+  staticMesh.receiveShadow = true;
+  scene.add(staticMesh);
+  addOutline(staticMesh);
+}
+
+/* ============================================================
+   角色：青年农夫
+============================================================ */
+const character = new THREE.Group();
+character.position.set(1.6, 0, 2.9);
+character.scale.setScalar(1.32);
+scene.add(character);
+const charBody = new THREE.Group();
+charBody.position.y = -0.05;
+character.add(charBody);
+
+const CM = {
+  skin: toon(0xf6d9ba), shirt: toon(0xc2685a), denim: toon(0x6b6053), straw: toon(0xe6cd96),
+  band: toon(0xb08a63), hair: toon(0xf5f1e7), shoe: toon(0x8a6a50), eye: toon(0x4a3c30), blush: toon(0xf3b3a8),
+};
+function cPart(geo, mat, x, y, z, parent = charBody) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  parent.add(m);
+  addOutline(m);
+  return m;
+}
+// 腿
+const legs = [], arms = [];
+for (const s of [-1, 1]) {
+  const hip = new THREE.Group();
+  hip.position.set(s * 0.16, 0.78, 0);
+  charBody.add(hip);
+  const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.5, 3, 8), CM.denim);
+  leg.position.y = -0.32; leg.castShadow = true;
+  hip.add(leg); addOutline(leg);
+  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.32), CM.shoe);
+  shoe.position.set(0, -0.66, 0.05); shoe.castShadow = true;
+  hip.add(shoe); addOutline(shoe);
+  legs.push(hip);
+}
+// 躯干 / 背带裤
+cPart(new THREE.BoxGeometry(0.52, 0.62, 0.34), CM.shirt, 0, 1.1, 0);
+cPart(new THREE.BoxGeometry(0.56, 0.24, 0.38), CM.denim, 0, 0.86, 0);
+cPart(new THREE.BoxGeometry(0.4, 0.36, 0.1), CM.denim, 0, 1.0, 0.18);
+cPart(new THREE.BoxGeometry(0.08, 0.36, 0.06), CM.denim, 0.15, 1.3, 0.17, charBody, 0, 0, 0.1);
+cPart(new THREE.BoxGeometry(0.08, 0.36, 0.06), CM.denim, -0.15, 1.3, 0.17, charBody, 0, 0, -0.1);
+cPart(new THREE.BoxGeometry(0.07, 0.07, 0.03), CM.band, 0.15, 1.44, 0.2);
+cPart(new THREE.BoxGeometry(0.07, 0.07, 0.03), CM.band, -0.15, 1.44, 0.2);
+// 手臂
+for (const s of [-1, 1]) {
+  const shoulder = new THREE.Group();
+  shoulder.position.set(s * 0.33, 1.34, 0);
+  charBody.add(shoulder);
+  const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.42, 3, 8), CM.shirt);
+  arm.position.y = -0.28; arm.castShadow = true;
+  shoulder.add(arm); addOutline(arm);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), CM.skin);
+  hand.position.y = -0.55; hand.castShadow = true;
+  shoulder.add(hand); addOutline(hand);
+  arms.push(shoulder);
+}
+// 头 / 头发 / 脸
+cPart(new THREE.SphereGeometry(0.25, 16, 12), CM.skin, 0, 1.66, 0);
+cPart(new THREE.SphereGeometry(0.265, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), CM.hair, 0, 1.68, -0.01);
+cPart(new THREE.SphereGeometry(0.035, 6, 5), CM.eye, 0.09, 1.68, 0.22);
+cPart(new THREE.SphereGeometry(0.035, 6, 5), CM.eye, -0.09, 1.68, 0.22);
+cPart(new THREE.SphereGeometry(0.045, 6, 5), CM.blush, 0.15, 1.6, 0.17, charBody, 0, 0, 0, 1, 0.6, 0.5);
+cPart(new THREE.SphereGeometry(0.045, 6, 5), CM.blush, -0.15, 1.6, 0.17, charBody, 0, 0, 0, 1, 0.6, 0.5);
+// 白发（参考图里的白发小人，不戴草帽）
+cPart(new THREE.SphereGeometry(0.252, 12, 10), CM.hair, 0, 1.62, -0.07);
+
+const charState = {
+  yaw: Math.PI, phase: 0, moving: false, inWater: false, waterDepth: 0, stepTimer: 0, wheatMix: 0,
+};
+
+/* ============================================================
+   风场系统（随机阵风）
+============================================================ */
+const wind = {
+  angle: 0, dir: new THREE.Vector2(1, 0),
+  strength: 0, target: 0, base: 0.16,
+  active: false, t: 0, dur: 0, power: 0, frontSpeed: 6, front: -999,
+  nextIn: 1.5, turn: 0,
+};
+function startGust() {
+  wind.active = true;
+  wind.t = 0;
+  wind.angle = rand(0, Math.PI * 2);
+  wind.turn = rand(-0.05, 0.05);
+  wind.power = rand(0.5, 0.95);
+  wind.dur = rand(9, 16);
+  wind.frontSpeed = rand(5, 7.5);
+  wind.dir.set(Math.cos(wind.angle), Math.sin(wind.angle));
+  // 风源：从上风侧 45 单位处出发
+  shared.uGustOrigin.value.set(-wind.dir.x * 45, -wind.dir.y * 45);
+}
+function updateWind(dt) {
+  if (!wind.active) {
+    wind.nextIn -= dt;
+    wind.target = wind.base;
+    shared.uGustFront.value = -999;
+    if (wind.nextIn <= 0) startGust();
+  } else {
+    wind.t += dt;
+    wind.angle += wind.turn * dt;
+    wind.dir.set(Math.cos(wind.angle), Math.sin(wind.angle));
+    // 缓起缓落：3 秒渐入，后 35% 渐出
+    const env = smoothstep(0, 3.0, wind.t) * (1 - smoothstep(wind.dur * 0.65, wind.dur, wind.t));
+    wind.target = wind.base + wind.power * env;
+    wind.front = wind.t * wind.frontSpeed;
+    shared.uGustFront.value = wind.front;
+    if (wind.t > wind.dur + 2.5) {
+      wind.active = false;
+      wind.nextIn = rand(1.5, 4.5);
+    }
+  }
+  // 强度平滑：变化绵长
+  wind.strength += (wind.target - wind.strength) * damp(dt, 1.1);
+  shared.uWindDir.value.copy(wind.dir);
+  shared.uWindStrength.value = wind.strength;
+}
+
+// 风车转速：始终缓转，随风加速；惯性小、响应快
+const mill = { omega: 0.4, angle: 0 };
+function updateMill(dt) {
+  const s = wind.strength;
+  const target = 0.42 + s * 1.7 + s * s * 1.9;   // rad/s
+  mill.omega += (target - mill.omega) * damp(dt, 1 / 0.7);
+  mill.angle += mill.omega * dt;
+  bladeGroup.rotation.z = -mill.angle;
+}
+
+/* ============================================================
+   输入：虚拟方向键（多点触控）+ 键盘
+============================================================ */
+const pressed = { up: false, down: false, left: false, right: false };
+const btnEls = {};
+document.querySelectorAll('.dbtn').forEach(el => { btnEls[el.dataset.dir] = el; });
+
+function refreshBtnVisual() {
+  for (const k in btnEls) btnEls[k].classList.toggle('on', pressed[k]);
+}
+const dpad = document.getElementById('dpad');
+const pointerBtn = new Map();
+function hitBtn(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const b = el && el.closest ? el.closest('.dbtn') : null;
+  return b ? b.dataset.dir : null;
+}
+function releasePointer(e) {
+  const b = pointerBtn.get(e.pointerId);
+  if (b !== undefined) {
+    if (b) pressed[b] = false;
+    pointerBtn.delete(e.pointerId);
+    refreshBtnVisual();
+  }
+}
+dpad.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const b = hitBtn(e.clientX, e.clientY);
+  pointerBtn.set(e.pointerId, b);
+  if (b) pressed[b] = true;
+  refreshBtnVisual();
+});
+dpad.addEventListener('pointermove', e => {
+  if (!pointerBtn.has(e.pointerId)) return;
+  e.preventDefault();
+  const old = pointerBtn.get(e.pointerId);
+  const b = hitBtn(e.clientX, e.clientY);
+  if (b !== old) {
+    if (old) pressed[old] = false;
+    pointerBtn.set(e.pointerId, b);
+    if (b) pressed[b] = true;
+    refreshBtnVisual();
+  }
+});
+dpad.addEventListener('pointerup', releasePointer);
+dpad.addEventListener('pointercancel', releasePointer);
+dpad.addEventListener('lostpointercapture', releasePointer);
+
+const keys = { up: false, down: false, left: false, right: false };
+const keyMap = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+window.addEventListener('keydown', e => { const k = keyMap[e.code]; if (k) { keys[k] = true; refreshBtnVisual(); } });
+window.addEventListener('keyup', e => { const k = keyMap[e.code]; if (k) { keys[k] = false; refreshBtnVisual(); } });
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ============================================================
+   音效：Web Audio 合成
+============================================================ */
+const sound = {
+  ready: false, ctx: null,
+  init() {
+    if (this.ready) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.72;
+    this.master.connect(ctx.destination);
+    this.sfxGain = ctx.createGain(); this.sfxGain.gain.value = 0.82; this.sfxGain.connect(this.master);
+    this.bgmGain = ctx.createGain(); this.bgmGain.gain.value = 0.72; this.bgmGain.connect(this.master);
+    // 白噪声缓冲
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+
+    // 低频风声（垫底，音量压低）
+    const wSrc = ctx.createBufferSource(); wSrc.buffer = buf; wSrc.loop = true;
+    const wHp = ctx.createBiquadFilter(); wHp.type = 'highpass'; wHp.frequency.value = 90;
+    const wLp = ctx.createBiquadFilter(); wLp.type = 'lowpass'; wLp.frequency.value = 300; wLp.Q.value = 0.4;
+    this.windGain = ctx.createGain(); this.windGain.gain.value = 0;
+    wSrc.connect(wHp); wHp.connect(wLp); wLp.connect(this.windGain); this.windGain.connect(this.sfxGain);
+    wSrc.start();
+    this.windLP = wLp;
+
+    // 风车：噪声 → 带通 → 增益（随叶片经过脉动）
+    const mSrc = ctx.createBufferSource(); mSrc.buffer = buf; mSrc.loop = true; mSrc.playbackRate.value = 0.6;
+    const mBp = ctx.createBiquadFilter(); mBp.type = 'bandpass'; mBp.frequency.value = 190; mBp.Q.value = 1.4;
+    this.millGain = ctx.createGain(); this.millGain.gain.value = 0;
+    mSrc.connect(mBp); mBp.connect(this.millGain); this.millGain.connect(this.sfxGain);
+    mSrc.start();
+    this.millBP = mBp;
+
+    /* ---- 莎莎声：草地微弱 / 麦田明显 ---- */
+    // 草地：高频细碎、音量很小
+    const gSrc = ctx.createBufferSource(); gSrc.buffer = buf; gSrc.loop = true; gSrc.playbackRate.value = 1.1;
+    const gHp = ctx.createBiquadFilter(); gHp.type = 'highpass'; gHp.frequency.value = 2100;
+    const gBp = ctx.createBiquadFilter(); gBp.type = 'bandpass'; gBp.frequency.value = 4200; gBp.Q.value = 0.55;
+    const grassMod = ctx.createGain(); grassMod.gain.value = 0.7;
+    this.grassGain = ctx.createGain(); this.grassGain.gain.value = 0;
+    gSrc.connect(gHp); gHp.connect(gBp); gBp.connect(grassMod); grassMod.connect(this.grassGain);
+    this.grassGain.connect(this.sfxGain);
+    gSrc.start();
+
+    // 麦田：宽频沙沙 + 一点低频"哗"，随阵风明显起伏
+    const whSrc = ctx.createBufferSource(); whSrc.buffer = buf; whSrc.loop = true; whSrc.playbackRate.value = 0.85;
+    const whHp = ctx.createBiquadFilter(); whHp.type = 'highpass'; whHp.frequency.value = 850;
+    const whBp = ctx.createBiquadFilter(); whBp.type = 'bandpass'; whBp.frequency.value = 2600; whBp.Q.value = 0.5;
+    const whLow = ctx.createBiquadFilter(); whLow.type = 'lowpass'; whLow.frequency.value = 700;
+    const whLowGain = ctx.createGain(); whLowGain.gain.value = 0.32;
+    const wheatMod = ctx.createGain(); wheatMod.gain.value = 0.7;
+    this.wheatGain = ctx.createGain(); this.wheatGain.gain.value = 0;
+    whSrc.connect(whHp); whHp.connect(whBp); whBp.connect(wheatMod);
+    whHp.connect(whLow); whLow.connect(whLowGain); whLowGain.connect(wheatMod);
+    wheatMod.connect(this.wheatGain); this.wheatGain.connect(this.sfxGain);
+    whSrc.start();
+
+    // 缓慢 LFO：一阵一阵的沙沙，模拟麦浪一波波掠过
+    const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.22;
+    const lfoW = ctx.createGain(); lfoW.gain.value = 0.3;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.12;
+    lfo.connect(lfoW); lfoW.connect(wheatMod.gain);
+    lfo.connect(lfoG); lfoG.connect(grassMod.gain);
+    lfo.start();
+
+    /* ---- 极轻柔 BGM：五声音阶铃音 + 低音垫 ---- */
+    const padGain = ctx.createGain(); padGain.gain.value = 0;
+    const padLp = ctx.createBiquadFilter(); padLp.type = 'lowpass'; padLp.frequency.value = 620;
+    padLp.connect(padGain); padGain.connect(this.bgmGain);
+    [130.81, 196.0, 261.63].forEach((f, i) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      o.detune.value = i === 1 ? 4 : -3;
+      const og = ctx.createGain(); og.gain.value = [0.5, 0.28, 0.16][i];
+      o.connect(og); og.connect(padLp); o.start();
+    });
+    padGain.gain.setTargetAtTime(0.026, ctx.currentTime, 3);
+    this.startBgm();
+
+    this.ready = true;
+  },
+  // 稀疏、随机、很轻的钢片琴式音符
+  startBgm() {
+    const ctx = this.ctx;
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
+    const note = () => {
+      if (!this.ctx) return;
+      const t = ctx.currentTime + 0.05;
+      const f = scale[(Math.random() * scale.length) | 0];
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2100;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(rand(0.032, 0.052), t + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + rand(2.0, 3.2));
+      lp.connect(g); g.connect(this.bgmGain);
+      const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = f;
+      const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2.01;
+      const o2g = ctx.createGain(); o2g.gain.value = 0.16;
+      o1.connect(lp); o2.connect(o2g); o2g.connect(lp);
+      o1.start(t); o2.start(t); o1.stop(t + 3.5); o2.stop(t + 3.5);
+      // 偶尔轻轻叠一个五度
+      if (Math.random() < 0.25) {
+        const o3 = ctx.createOscillator(); o3.type = 'sine'; o3.frequency.value = f * 1.5;
+        const g3 = ctx.createGain();
+        const t3 = t + rand(0.35, 0.8);
+        g3.gain.setValueAtTime(0.0001, t3);
+        g3.gain.linearRampToValueAtTime(0.018, t3 + 0.2);
+        g3.gain.exponentialRampToValueAtTime(0.0001, t3 + 2.2);
+        o3.connect(g3); g3.connect(this.bgmGain);
+        o3.start(t3); o3.stop(t3 + 2.4);
+      }
+      this.bgmTimer = setTimeout(note, rand(3200, 6800));
+    };
+    this.bgmTimer = setTimeout(note, 1800);
+  },
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  step(water) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = this.noise;
+    src.playbackRate.value = rand(0.9, 1.1);
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.connect(f); f.connect(g); g.connect(this.sfxGain);
+    const thump = (f0, f1, vol, dur) => {
+      const o = ctx.createOscillator(); const og = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+      og.gain.setValueAtTime(vol, t);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(og); og.connect(this.sfxGain);
+      o.start(t); o.stop(t + dur + 0.02);
+    };
+    if (!water) {
+      f.type = 'bandpass'; f.frequency.value = rand(520, 900); f.Q.value = 1.0;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.24, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      src.start(t); src.stop(t + 0.13);
+      thump(150, 55, 0.16, 0.1);
+    } else {
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(1400, t);
+      f.frequency.exponentialRampToValueAtTime(3200, t + 0.12);
+      f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.28, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      src.start(t); src.stop(t + 0.3);
+      thump(320, 110, 0.12, 0.16);
+      for (let k = 0; k < 3; k++) {
+        const d0 = rand(0.02, 0.14);
+        const o = ctx.createOscillator(); const og = ctx.createGain();
+        const f0 = rand(900, 2200);
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f0, t + d0);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.6, t + d0 + 0.05);
+        og.gain.setValueAtTime(0.0001, t + d0);
+        og.gain.exponentialRampToValueAtTime(0.05, t + d0 + 0.005);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + d0 + 0.07);
+        o.connect(og); og.connect(this.sfxGain);
+        o.start(t + d0); o.stop(t + d0 + 0.09);
+      }
+    }
+  },
+  update(windStrength, omega, bladeAngle, wheatMix = 0) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    // 低频风垫底，压得很轻
+    this.windGain.gain.setTargetAtTime(windStrength * 0.14, t, 0.35);
+    this.windLP.frequency.setTargetAtTime(220 + windStrength * 850, t, 0.4);
+    // 风车呼呼声
+    const whoosh = Math.pow(Math.abs(Math.sin(bladeAngle * 2)), 3);
+    const vol = whoosh * Math.min(1, omega / 2.5) * 0.10;
+    this.millGain.gain.setTargetAtTime(vol, t, 0.04);
+    this.millBP.frequency.setTargetAtTime(160 + omega * 30, t, 0.12);
+    // 莎莎声：草地微弱、麦田明显；随阵风强弱与所在位置平滑过渡
+    const gust = 0.16 + windStrength * 0.84;
+    this.grassGain.gain.setTargetAtTime(gust * (1 - wheatMix * 0.88) * 0.052, t, 0.45);
+    this.wheatGain.gain.setTargetAtTime(gust * wheatMix * 0.20, t, 0.4);
+  },
+};
+
+const hint = document.getElementById('hint');
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  sound.init();
+  sound.resume();
+  hint.classList.add('hide');
+}
+document.addEventListener('pointerdown', unlockAudio, { passive: true });
+document.addEventListener('keydown', unlockAudio);
+// 每次触摸都尝试恢复音频（部分浏览器切后台后会挂起）
+document.addEventListener('pointerdown', () => sound.resume(), { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sound.resume(); });
+
+/* ============================================================
+   角色更新 / 相机跟随
+============================================================ */
+const camTarget = new THREE.Vector3().copy(character.position);
+camera.position.copy(camTarget).add(camOffset);
+camera.lookAt(camTarget);
+
+const _dir = new THREE.Vector3();
+function updateCharacter(dt) {
+  const mx = (pressed.right || keys.right ? 1 : 0) - (pressed.left || keys.left ? 1 : 0);
+  const my = (pressed.up || keys.up ? 1 : 0) - (pressed.down || keys.down ? 1 : 0);
+  const cs = charState;
+  const pos = character.position;
+
+  cs.moving = (mx !== 0 || my !== 0);
+  if (cs.moving) {
+    _dir.set(0, 0, 0)
+      .addScaledVector(screenUp, my)
+      .addScaledVector(screenRight, mx)
+      .normalize();
+    const speed = 3.3;
+    pos.x += _dir.x * speed * dt;
+    pos.z += _dir.z * speed * dt;
+
+    // 边界软阻挡
+    pos.x = clamp(pos.x, -WALK_HALF, WALK_HALF);
+    pos.z = clamp(pos.z, -WALK_HALF, WALK_HALF);
+
+    // 障碍物推开
+    for (const o of obstacles) {
+      const dx = pos.x - o.x, dz = pos.z - o.z;
+      const r = o.r + 0.3;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < r * r && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        pos.x = o.x + dx / d * r;
+        pos.z = o.z + dz / d * r;
+      }
+    }
+
+    const targetYaw = Math.atan2(_dir.x, _dir.z);
+    cs.yaw = angleLerp(cs.yaw, targetYaw, damp(dt, 12));
+    cs.phase += dt * (7 + speed * 1.6);
+    cs.stepTimer += dt;
+    if (cs.stepTimer >= 0.42) {
+      cs.stepTimer = 0;
+      sound.step(cs.inWater);
+      if (cs.inWater) spawnRipple(pos.x, pos.z);
+    }
+  } else {
+    cs.phase += dt * 2;
+    cs.stepTimer = 0.2;
+  }
+  character.rotation.y = cs.yaw;
+
+  // 涉水判定
+  const inWater = distToStream(pos.x, pos.z) < STREAM_HALF - 0.1;
+  cs.inWater = inWater;
+  cs.waterDepth += ((inWater ? 1 : 0) - cs.waterDepth) * damp(dt, 8);
+  pos.y = -0.42 * cs.waterDepth;
+
+  // 位置音效：走在麦田里 / 草地上（平滑过渡，避免切换突兀）
+  const inWheat = fields.some(f => f.wheat && pos.x > f.x0 && pos.x < f.x1 && pos.z > f.z0 && pos.z < f.z1)
+    && Math.hypot(pos.x, pos.z + 4) > 6.4
+    && distToStream(pos.x, pos.z) > STREAM_HALF + 0.7;
+  cs.wheatMix += ((inWheat ? 1 : 0) - cs.wheatMix) * damp(dt, 1.4);
+
+  // 走路动画
+  const sw = Math.sin(cs.phase);
+  const movingK = cs.moving ? 1 : 0;
+  legs[0].rotation.x = sw * 0.55 * movingK;
+  legs[1].rotation.x = -sw * 0.55 * movingK;
+  arms[0].rotation.x = -sw * 0.45 * movingK + Math.sin(cs.phase * 0.5) * 0.04;
+  arms[1].rotation.x = sw * 0.45 * movingK + Math.cos(cs.phase * 0.5) * 0.04;
+  arms[0].rotation.z = 0.08; arms[1].rotation.z = -0.08;
+  charBody.position.y = -0.05 + Math.abs(sw) * 0.06 * movingK;
+  charBody.rotation.z = Math.sin(cs.phase) * 0.02 * movingK;
+  charBody.rotation.x = cs.moving ? 0.06 : 0;
+
+  // 水中持续涟漪
+  if (inWater && cs.moving) {
+    rippleIdle += dt;
+    if (rippleIdle > 0.35) { rippleIdle = 0; spawnRipple(pos.x + rand(-0.2, 0.2), pos.z + rand(-0.2, 0.2)); }
+  }
+}
+let rippleIdle = 0;
+
+// 相机平滑跟随（不再吸附像素网格）
+function updateCamera(dt) {
+  _dir.copy(character.position);
+  _dir.y += 0.6;
+  _dir.addScaledVector(screenUp, portraitOffset + CAM_LIFT);
+  camTarget.lerp(_dir, damp(dt, 6));
+
+  camera.position.copy(camTarget).add(camOffset);
+  camera.lookAt(camTarget);
+
+  // 阴影光源跟随
+  sun.position.set(character.position.x - 16, 26, character.position.z + 20);
+  sun.target.position.copy(character.position);
+  sun.target.updateMatrixWorld();
+}
+
+/* ============================================================
+   主循环
+============================================================ */
+const clock = new THREE.Clock();
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t = clock.elapsedTime;
+  shared.uTime.value = t;
+
+  updateWind(dt);
+  updateMill(dt);
+  updateCharacter(dt);
+  updateRipples(dt);
+  updateCamera(dt);
+  sound.update(wind.strength, mill.omega, mill.angle, charState.wheatMix);
+
+  // 直接渲染：全分辨率、无量化、无抖动
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
